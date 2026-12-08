@@ -75,7 +75,12 @@ impl log::Log for Logger {
 /// logs what RUST_LOG asks for, info and up without it, and puts a panic in
 /// the file as well, the terminal shows it as it always has.
 pub fn init() {
-    let terminal = env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).build();
+    // Silence cranelift_jit's massive SSA IR INFO dumps by default — writing 40k+ lines
+    // synchronously to zakuro.log/game.log causes severe frame drops on new 3D scenes.
+    let terminal = env_logger::Builder::from_env(
+        env_logger::Env::default().default_filter_or("info,cranelift_jit=warn,cranelift_codegen=warn"),
+    )
+    .build();
     let level = terminal.filter();
     let started = Instant::now();
     if log::set_boxed_logger(Box::new(Logger { terminal, started })).is_ok() {

@@ -89,8 +89,42 @@ pub fn run(linked: Option<Linked>) {
     run_with(linked, None)
 }
 
+/// Requests 1 ms timer resolution on Windows so `std::thread::sleep` doesn't
+/// round sub-15 ms sleeps up to 15.625 ms / 31.25 ms (which caps FPS at ~30).
+#[cfg(windows)]
+struct HighResTimer;
+
+#[cfg(windows)]
+impl HighResTimer {
+    fn enable() -> Self {
+        #[link(name = "winmm")]
+        extern "system" {
+            fn timeBeginPeriod(uPeriod: u32) -> u32;
+        }
+        unsafe {
+            timeBeginPeriod(1);
+        }
+        Self
+    }
+}
+
+#[cfg(windows)]
+impl Drop for HighResTimer {
+    fn drop(&mut self) {
+        #[link(name = "winmm")]
+        extern "system" {
+            fn timeEndPeriod(uPeriod: u32) -> u32;
+        }
+        unsafe {
+            timeEndPeriod(1);
+        }
+    }
+}
+
 /// runs the emulator as run does, with an overlay over the game.
 pub fn run_with(linked: Option<Linked>, overlay: Option<Box<dyn GameOverlay>>) {
+    #[cfg(windows)]
+    let _high_res_timer = HighResTimer::enable();
     report::init();
 
     let options = match cli::parse() {
@@ -1410,10 +1444,14 @@ impl App {
             }
 
             let now = Instant::now();
-            let behind = now > self.next_frame;
+            // Only skip presenting on FIFO backends when emulation is more than a full frame behind;
+            // 30 Hz games alternate a heavy draw tick (~20ms) with a 0.5ms idle tick, which stays at
+            // 100% speed overall and must NOT trigger frame-skipping down to 11-30 FPS.
+            let behind_full = now > self.next_frame + FRAME_TIME;
+            let behind_subframe = now > self.next_frame;
             let waits = self.backend.as_ref().is_some_and(Backend::waits_for_display);
             if emulated {
-                if skips_showing(true, behind, waits, self.skipped) {
+                if skips_showing(true, behind_full, waits, self.skipped) {
                     self.skipped += 1;
                 } else {
                     self.skipped = 0;
@@ -1423,7 +1461,7 @@ impl App {
                     self.spent.showing.add(start.elapsed());
                     self.shown += 1;
                 }
-            } else if ultra_120 && self.subframe_ready && now >= self.next_present && !behind {
+            } else if ultra_120 && self.subframe_ready && now >= self.next_present && !behind_subframe {
                 // Second sub-frame of 120Hz tick (+8.35ms): crisp 60Hz frame (t=0.50 or t=1.00)
                 self.subframe_ready = false;
                 let start = Instant::now();
@@ -1478,8 +1516,13 @@ impl App {
             let now = Instant::now();
             if now < deadline {
                 let wait = deadline - now;
-                if wait > Duration::from_millis(1) {
-                    std::thread::sleep(wait - Duration::from_micros(600));
+                let margin = if cfg!(windows) {
+                    Duration::from_millis(2)
+                } else {
+                    Duration::from_micros(600)
+                };
+                if wait > margin {
+                    std::thread::sleep(wait - margin);
                 }
                 while Instant::now() < deadline {
                     std::thread::yield_now();

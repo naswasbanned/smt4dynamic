@@ -109,7 +109,8 @@ impl Scenario {
         }
     }
 
-    /// Overlay RAM mode: fullscreen top with translucent floating bottom overlay (splits only for Menu).
+    /// Overlay RAM mode: top screen ALWAYS stays 100% fullscreen (never shrinks/splits),
+    /// with a smart floating bottom overlay that hides automatically during cutscenes/conversation.
     fn pose_overlay(self, bottom_active: bool) -> TargetPose {
         match self {
             Scenario::Boot | Scenario::Cutscene | Scenario::Conversation => TargetPose {
@@ -167,15 +168,16 @@ impl Scenario {
                 dark_fade: 0.42,
             },
             Scenario::Menu => TargetPose {
-                // Side-by-side inside single frame (Top Left 42%, Large Solid Bottom Right 54%).
-                top: [0.012, 0.04, 0.42, 0.92],
+                // Pure overlay: Top stays 100% fullscreen; Bottom floats crisply on the right
+                // (never shrinks Top into a split — use Dynamic Split mode for side-by-side).
+                top: [0.0, 0.0, 1.0, 1.0],
                 bottom_visible: true,
                 bottom_x: 1.0,
                 bottom_y: 0.50,
-                bottom_h: 0.86,
-                bottom_max_w: 0.54,
-                opacity: 1.0,
-                dark_fade: 0.0,
+                bottom_h: 0.72,
+                bottom_max_w: 0.45,
+                opacity: 0.95,
+                dark_fade: 0.12,
             },
         }
     }
@@ -676,6 +678,29 @@ mod tests {
         assert_eq!(classify(5, choice, 20, false), Scenario::Choice);
         assert_eq!(classify(6, choice, 20, false), Scenario::Choice);
         assert_eq!(classify(4, choice, 20, true), Scenario::Choice);
+    }
+
+    #[test]
+    fn overlay_mode_always_keeps_top_fullscreen() {
+        for scenario in [
+            Scenario::Boot,
+            Scenario::Title,
+            Scenario::Conversation,
+            Scenario::Choice,
+            Scenario::Cutscene,
+            Scenario::Menu,
+            Scenario::Battle,
+            Scenario::Explore,
+        ] {
+            for bottom_active in [false, true] {
+                let p = scenario.pose(false, bottom_active);
+                assert_eq!(
+                    p.top,
+                    [0.0, 0.0, 1.0, 1.0],
+                    "Overlay mode must NEVER shrink/split top screen for {scenario:?}"
+                );
+            }
+        }
     }
 
     #[test]
