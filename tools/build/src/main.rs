@@ -191,6 +191,17 @@ fn is_strawberry(gcc: &Path) -> bool {
     gcc.to_string_lossy().to_lowercase().contains("strawberry")
 }
 
+/// whether a `gcc.exe` shim is actually Clang / llvm-mingw: it reports
+/// `x86_64-w64-windows-gnu` for `-dumpmachine`, but uses compiler-rt/libunwind
+/// instead of GNU `libgcc`/`libgcc_eh` expected by Rust's `windows-gnu` target
+fn is_clang_version(version_output: &str) -> bool {
+    version_output.to_ascii_lowercase().contains("clang")
+}
+
+fn is_clang(gcc: &Path) -> bool {
+    cfg!(windows) && is_clang_version(&output(gcc, &["--version"]))
+}
+
 const INSTALL_GCC: &str = "Install MinGW-w64 GCC, for example with \"winget install BrechtSanders.WinLibs.POSIX.UCRT\"";
 
 /// whether gcc builds 64-bit x86 code (or anything, off x86-64)
@@ -205,8 +216,12 @@ fn gcc_candidates() -> Vec<PathBuf> {
     let name = if cfg!(windows) { "gcc.exe" } else { "gcc" };
     let mut dirs: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
     if cfg!(windows) {
-        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
-            let packages = PathBuf::from(local).join("Microsoft").join("WinGet").join("Packages");
+        let winget_roots = [
+            std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("Microsoft").join("WinGet")),
+            std::env::var_os("ProgramFiles").map(|d| PathBuf::from(d).join("WinGet")),
+        ];
+        for root in winget_roots.into_iter().flatten() {
+            let packages = root.join("Packages");
             let mut winlibs: Vec<PathBuf> = std::fs::read_dir(packages)
                 .map(|entries| {
                     entries
@@ -219,7 +234,7 @@ fn gcc_candidates() -> Vec<PathBuf> {
             winlibs.sort();
             dirs.extend(winlibs);
         }
-        dirs.extend([r"C:\msys64\ucrt64\bin", r"C:\msys64\mingw64\bin", r"C:\msys64\clang64\bin"].map(PathBuf::from));
+        dirs.extend([r"C:\msys64\ucrt64\bin", r"C:\msys64\mingw64\bin"].map(PathBuf::from));
     }
     let mut seen = Vec::new();
     for gcc in dirs.into_iter().map(|dir| dir.join(name)) {
@@ -249,14 +264,23 @@ fn find_compiler() -> (String, String) {
         if which(&cc).is_some_and(|gcc| is_strawberry(&gcc)) {
             println!("warning: CC is Strawberry Perl's gcc, whose linker is usually too old for current Rust");
         }
+        if which(&cc).is_some_and(|gcc| is_clang(&gcc)) {
+            println!("warning: CC is Clang/llvm-mingw disguised as gcc, which lacks libgcc/libgcc_eh for windows-gnu Rust");
+        }
         return (cc, ar);
     }
     let candidates = gcc_candidates();
-    let usable = |gcc: &&PathBuf| !is_strawberry(gcc) && builds_64bit(gcc);
+    let usable = |gcc: &&PathBuf| !is_strawberry(gcc) && !is_clang(gcc) && builds_64bit(gcc);
     match candidates.iter().find(usable) {
         Some(gcc) => {
             for skipped in candidates.iter().take_while(|c| *c != gcc) {
-                let why = if is_strawberry(skipped) { "Strawberry Perl's, too old for Rust" } else { "not a 64-bit gcc" };
+                let why = if is_strawberry(skipped) {
+                    "Strawberry Perl's, too old for Rust"
+                } else if is_clang(skipped) {
+                    "Clang/llvm-mingw shim, lacks libgcc/libgcc_eh for windows-gnu Rust"
+                } else {
+                    "not a 64-bit gcc"
+                };
                 println!("skipping {} ({why})", skipped.display());
             }
             let ar = std::env::var("AR").unwrap_or_else(|_| ar_next_to(gcc));
@@ -267,8 +291,8 @@ fn find_compiler() -> (String, String) {
              \"winget install BrechtSanders.WinLibs.POSIX.UCRT\", or set CC and AR to it",
         ),
         None => fail(&format!(
-            "no usable 64-bit gcc found, only {} (Strawberry Perl's gcc has a linker too old for \
-             current Rust). {INSTALL_GCC}, or set CC and AR to a 64-bit one",
+            "no usable 64-bit GNU MinGW-w64 gcc found, only {} (Strawberry Perl's linker is too old, \
+             and Clang/llvm-mingw lacks libgcc/libgcc_eh for windows-gnu Rust). {INSTALL_GCC}, or set CC and AR to a 64-bit GNU gcc",
             candidates.iter().map(|g| g.display().to_string()).collect::<Vec<_>>().join(", ")
         )),
     }
@@ -691,6 +715,12 @@ mod tests {
     fn spots_strawberry_perls_gcc() {
         assert!(is_strawberry(Path::new(r"C:\Strawberry\c\bin\gcc.exe")));
         assert!(!is_strawberry(Path::new(r"C:\msys64\ucrt64\bin\gcc.exe")));
+    }
+
+    #[test]
+    fn spots_clang_disguised_as_gcc() {
+        assert!(is_clang_version("clang version 22.1.8\nTarget: x86_64-w64-windows-gnu"));
+        assert!(!is_clang_version("gcc.exe (MinGW-W64 x86_64-ucrt-posix-seh, built by Brecht Sanders) 14.2.0"));
     }
 
     #[test]

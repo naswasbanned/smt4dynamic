@@ -340,13 +340,16 @@ fn find_gcc() -> GccSearch {
     dirs.extend([r"C:\msys64\ucrt64\bin", r"C:\msys64\mingw64\bin"].map(PathBuf::from));
     let is_64 = |gcc: &PathBuf| output(gcc, &["-dumpmachine"]).is_some_and(|machine| machine.starts_with("x86_64"));
     let all: Vec<PathBuf> = dirs.into_iter().map(|dir| dir.join(name)).filter(|gcc| gcc.is_file()).collect();
-    match all.iter().find(|gcc| !is_strawberry(gcc) && !in_spaced_folder(gcc) && is_64(gcc)) {
+    match all.iter().find(|gcc| !is_strawberry(gcc) && !is_clang(gcc) && !in_spaced_folder(gcc) && is_64(gcc)) {
         Some(gcc) => GccSearch::Found(gcc.clone()),
-        None => match all.iter().find(|gcc| in_spaced_folder(gcc) && is_64(gcc)) {
+        None => match all.iter().find(|gcc| !is_clang(gcc) && in_spaced_folder(gcc) && is_64(gcc)) {
             Some(gcc) => GccSearch::OnlySpaced(gcc.clone()),
-            None => match all.into_iter().find(|gcc| is_strawberry(gcc)) {
-                Some(gcc) => GccSearch::OnlyStrawberry(gcc),
-                None => GccSearch::None,
+            None => match all.iter().find(|gcc| is_clang(gcc)) {
+                Some(gcc) => GccSearch::OnlyClang(gcc.clone()),
+                None => match all.into_iter().find(|gcc| is_strawberry(gcc)) {
+                    Some(gcc) => GccSearch::OnlyStrawberry(gcc),
+                    None => GccSearch::None,
+                },
             },
         },
     }
@@ -356,6 +359,8 @@ enum GccSearch {
     Found(PathBuf),
     /// only ones in a folder with a space, which can't link anything (#25)
     OnlySpaced(PathBuf),
+    /// only Clang / llvm-mingw disguised as gcc.exe (no libgcc / libgcc_eh for windows-gnu Rust)
+    OnlyClang(PathBuf),
     /// only Strawberry Perl's, whose linker is too old for current Rust
     OnlyStrawberry(PathBuf),
     None,
@@ -373,6 +378,17 @@ const LINKER_VAR: &str = "CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER";
 
 fn is_strawberry(gcc: &Path) -> bool {
     gcc.to_string_lossy().to_lowercase().contains("strawberry")
+}
+
+/// whether a `gcc.exe` shim is actually Clang / llvm-mingw, which reports
+/// `x86_64-w64-windows-gnu` for `-dumpmachine` but lacks GNU `libgcc` / `libgcc_eh`
+/// required by Rust's `x86_64-pc-windows-gnu` toolchain
+fn is_clang_version(version_output: &str) -> bool {
+    version_output.to_ascii_lowercase().contains("clang")
+}
+
+fn is_clang(gcc: &Path) -> bool {
+    cfg!(windows) && output(gcc, &["--version"]).is_some_and(|v| is_clang_version(&v))
 }
 
 fn check_tools() -> Tools {
@@ -404,6 +420,10 @@ fn check_tools() -> Tools {
     let hint = match &search {
         GccSearch::OnlyStrawberry(gcc) => format!(
             "Only {} found, from Strawberry Perl: its linker is too old for Rust. Install WinLibs.",
+            gcc.display()
+        ),
+        GccSearch::OnlyClang(gcc) => format!(
+            "Only {} found, which is Clang/llvm-mingw (no libgcc/libgcc_eh for windows-gnu Rust). Install WinLibs MinGW-w64 GCC.",
             gcc.display()
         ),
         GccSearch::OnlySpaced(gcc) => format!(
@@ -779,9 +799,9 @@ impl Launcher {
             .env("CC", gcc)
             .env("AR", ar)
             .env("PATH", self.env_path(tools));
-        // Rust would link the builder with the first x86_64-w64-mingw32-gcc
-        // on PATH, which may be Strawberry Perl's: use the gcc found above (#10)
-        if cfg!(windows) && std::env::var_os(LINKER_VAR).is_none() {
+        // Rust would link the builder with the first x86_64-w64-mingw32-gcc on PATH,
+        // which may be Strawberry Perl's or Clang/llvm-mingw: always pin the verified GNU GCC (#10)
+        if cfg!(windows) {
             command.env(LINKER_VAR, gcc);
         }
         run_job(self.job.clone(), ctx.clone(), "Building the game", command);
@@ -1244,6 +1264,13 @@ mod tests {
         // a quoted folder with a ; in its name is still read as one
         let quoted = std::ffi::OsStr::new(r#"C:\a;"C:\b;c";C:\d"#);
         assert_eq!(path_dirs(quoted), std::env::split_paths(quoted).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn spots_clang_disguised_as_gcc() {
+        assert!(is_clang_version("clang version 22.1.8\nTarget: x86_64-w64-windows-gnu"));
+        assert!(is_clang_version("Apple clang version 15.0.0"));
+        assert!(!is_clang_version("gcc.exe (MinGW-W64 x86_64-ucrt-posix-seh, built by Brecht Sanders) 14.2.0"));
     }
 
     #[test]
