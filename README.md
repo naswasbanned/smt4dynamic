@@ -135,7 +135,22 @@ What `cargo build-game` does automatically:
 
 ## Installation & Building (Windows)
 
-### 1. Install prerequisites
+### Option A: Windows Launcher App (Recommended — Easiest)
+
+The easiest way on Windows is the standalone GUI launcher (**no command line needed**):
+
+1. Download **`smt4dynamic-launcher.exe`** from [**Releases**](https://github.com/naswasbanned/smt4dynamic/releases).
+2. Double-click `smt4dynamic-launcher.exe`.
+3. **Step 1 — Your game**: Click **Choose the file…** (or **Choose the folder…**) and select your decrypted *Shin Megami Tensei IV* (USA) `.3ds` / `.cci` dump.
+4. **Step 2 — Tools**: If Git, Rust (GNU), or 64-bit GCC is missing, click the **Install** button next to it (`winget` installs it automatically), then click **Check again**.
+5. **Step 3 — Project source**: Click **Download** (automatically pulls `naswasbanned/smt4dynamic` and checks for future updates).
+6. **Step 4 — Build and play**: Click **Build the game** (progress bar tracks all 7 steps; takes ~15–25 min on first build), then click **Play**!
+
+> `smt4dynamic-launcher.exe` holds **no game files or game code** — everything is recompiled locally from your own dump.
+
+### Option B: Manual Command Line
+
+#### 1. Install prerequisites
 - [Git](https://git-scm.com)
 - MinGW-w64 64-bit GCC:
   ```powershell
@@ -146,7 +161,7 @@ What `cargo build-game` does automatically:
   rustup default stable-x86_64-pc-windows-gnu
   ```
 
-### 2. Clone & build
+#### 2. Clone & build
 ```powershell
 git clone https://github.com/naswasbanned/smt4dynamic.git smt4-recomp
 cd smt4-recomp
@@ -154,7 +169,7 @@ cargo build-game "C:\path\to\Shin Megami Tensei IV (USA).3ds"
 ```
 
 When finished, the executable is at `target\release\smt4.exe`.
-*(Optional: a GUI launcher also exists in `launcher/` — `cd launcher && cargo build --release`.)*
+*(To compile the Windows launcher yourself: `cd launcher && cargo build --release` → `launcher\target\release\smt4-launcher.exe`.)*
 
 ---
 

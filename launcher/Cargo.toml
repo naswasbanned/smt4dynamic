@@ -1,8 +1,8 @@
 [package]
 name = "smt4-launcher"
-version = "0.1.10"
+version = "0.2.0"
 edition = "2021"
-description = "Launcher for smt4-recomp: pick your ROM, build the game, play"
+description = "Windows launcher for smt4dynamic (fork of smt4-recomp): pick your ROM, build the game, play"
 license = "MIT"
 publish = false
 

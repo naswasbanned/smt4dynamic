@@ -16,19 +16,20 @@ use eframe::egui;
 use serde::{Deserialize, Serialize};
 
 const TITLE_ID: u64 = 0x0004_0000_000E_5C00;
-const REPO: &str = "https://github.com/Invictus-potens/smt4-recomp";
+const REPO: &str = "https://github.com/naswasbanned/smt4dynamic";
+const UPSTREAM_REPO: &str = "https://github.com/Invictus-potens/smt4-recomp";
 const EXE: &str = if cfg!(windows) { "smt4.exe" } else { "smt4" };
 
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("Shin Megami Tensei IV for PC")
-            .with_inner_size([620.0, 640.0])
-            .with_min_inner_size([480.0, 420.0])
+            .with_title("Shin Megami Tensei IV for PC (smt4dynamic)")
+            .with_inner_size([620.0, 660.0])
+            .with_min_inner_size([480.0, 440.0])
             .with_icon(eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon.png")).unwrap_or_default()),
         ..Default::default()
     };
-    eframe::run_native("smt4-launcher", options, Box::new(|cc| Ok(Box::new(Launcher::new(&cc.egui_ctx)))))
+    eframe::run_native("smt4dynamic-launcher", options, Box::new(|cc| Ok(Box::new(Launcher::new(&cc.egui_ctx)))))
 }
 
 // ---------------------------------------------------------------------------
@@ -58,7 +59,7 @@ fn data_dir() -> PathBuf {
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
         .unwrap_or_else(|| PathBuf::from("."));
-    base.join("smt4-recomp")
+    base.join("smt4dynamic")
 }
 
 impl Config {
@@ -670,7 +671,7 @@ fn source_around_exe() -> Option<PathBuf> {
 
 fn default_source() -> PathBuf {
     let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(data_dir);
-    base.join("smt4-recomp").join("source")
+    base.join("smt4dynamic").join("source")
 }
 
 fn is_source(dir: &Path) -> bool {
@@ -915,8 +916,9 @@ impl eframe::App for Launcher {
 
         egui::CentralPanel::default().show(root, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
-                ui.heading("Shin Megami Tensei IV for PC");
-                ui.label("A native build of the 3DS game, made from your own copy. Nothing it builds may be shared.");
+                ui.heading("Shin Megami Tensei IV for PC (smt4dynamic)");
+                ui.label("Native PC build from your own decrypted USA dump — with RAM Auto Overlay / Dynamic Split (F6) & 60/120 FPS (F4).");
+                ui.weak("Nothing it builds contains redistributable game files: keep your build private.");
                 ui.add_space(8.0);
 
                 // 1. the game
@@ -967,7 +969,7 @@ impl eframe::App for Launcher {
                         let wine = if version.is_empty() { "Wine".to_owned() } else { format!("Wine {version}") };
                         ui.colored_label(egui::Color32::from_rgb(240, 190, 80), format!("Running under {wine}"));
                         ui.label(UNDER_WINE);
-                        ui.hyperlink_to("How to build on Linux", format!("{REPO}#building-on-linux"));
+                        ui.hyperlink_to("How to build on Linux", format!("{REPO}#installation--building-linux"));
                         ui.add_space(4.0);
                     }
                     match &tools {
@@ -1189,7 +1191,9 @@ impl eframe::App for Launcher {
 
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    ui.hyperlink_to("Project page", REPO);
+                    ui.hyperlink_to("smt4dynamic", REPO);
+                    ui.label("·");
+                    ui.hyperlink_to("Upstream (smt4-recomp)", UPSTREAM_REPO);
                     ui.label("·");
                     let report = ui.link("Report a problem").on_hover_text("Opens a new issue on GitHub with the log filled in");
                     if report.clicked() {
