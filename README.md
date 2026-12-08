@@ -39,7 +39,7 @@ On top of everything in [`Invictus-potens/smt4-recomp`](https://github.com/Invic
 
 1. **Authoritative RAM-Driven Auto Screen Layouts (2 Modes, Toggle Live with `F6` / `F9`)**
    Reads SMT IV's official `AsdSequence` singleton (`0x004E3F54`) and `MessageManager` (`0x0043E188`), plus zero-cost PICA200 bottom-screen draw tracking, to transition layouts smoothly in real time:
-   - **`Auto (RAM): Dynamic Split`** *(Non-Overlay)* — Keeps the top screen **100% fullscreen** during boot, ATLUS logo, intro FMV, cutscenes, and plain dialogue; smoothly shrinks the top screen left and brings in a crisp, solid, non-overlapping bottom screen on the right whenever needed (Explore 65%/31%, Battle 55%/41%, Dialog Choices 61%/35%, Menus 42%/54%).
+   - **`Auto (RAM): Dynamic Split`** *(Non-Overlay)* — Keeps the top screen **100% fullscreen** during boot, ATLUS logo, intro FMV, cutscenes, and plain dialogue; smoothly shrinks the top screen left and brings in a crisp, solid, non-overlapping bottom screen on the right whenever needed, always keeping the main screen larger (Explore 65%/31%, Dialog Choices 61%/35%, Title 58%/38%, Battle & Menus/Mikado 56%/40%).
    - **`Auto (RAM): Overlay`** — Fullscreen top screen with smart translucent Picture-in-Picture placement per scene (Explore right-center, Battle bottom-left, Dialog Choices upper-right, Menu side-by-side) and shader-level Pure-Black Auto-Hide.
    - **Conversation Auto-Focus** — Plain dialog boxes automatically hide the second screen so you focus on dialogue; dialog choices automatically pop up/split cleanly without covering text.
    - **`F10` Quick Hide** — Temporarily hides/restores the second screen in either mode.

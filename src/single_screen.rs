@@ -192,12 +192,12 @@ impl Scenario {
                     TargetPose::FULLSCREEN_ONLY
                 } else {
                     TargetPose {
-                        top: [0.012, 0.04, 0.56, 0.92],
+                        top: [0.012, 0.04, 0.58, 0.92],
                         bottom_visible: true,
                         bottom_x: 1.0,
                         bottom_y: 0.50,
                         bottom_h: 0.78,
-                        bottom_max_w: 0.40,
+                        bottom_max_w: 0.38,
                         opacity: 1.0,
                         dark_fade: 0.0,
                     }
@@ -215,13 +215,13 @@ impl Scenario {
                 dark_fade: 0.0,
             },
             Scenario::Battle => TargetPose {
-                // Combat: Top 55% left, Battle commands & party status 41% right (+1.6% clean gutter)
-                top: [0.012, 0.04, 0.55, 0.92],
+                // Combat: Top 56% left, Battle commands & party status 40% right (+1.6% clean gutter)
+                top: [0.012, 0.04, 0.56, 0.92],
                 bottom_visible: true,
                 bottom_x: 1.0,
                 bottom_y: 0.50,
                 bottom_h: 0.80,
-                bottom_max_w: 0.41,
+                bottom_max_w: 0.40,
                 opacity: 1.0,
                 dark_fade: 0.0,
             },
@@ -237,13 +237,14 @@ impl Scenario {
                 dark_fade: 0.0,
             },
             Scenario::Menu => TargetPose {
-                // Interactive menus: Top 42% left, Large Bottom 54% right (+1.6% clean gutter)
-                top: [0.012, 0.04, 0.42, 0.92],
+                // Mikado navigation, Name Entry, Event UI & Menus: Top stays larger (56% left)
+                // so the player focuses on main artwork/dialogue while Bottom (40% right) stays crisp.
+                top: [0.012, 0.04, 0.56, 0.92],
                 bottom_visible: true,
                 bottom_x: 1.0,
                 bottom_y: 0.50,
-                bottom_h: 0.86,
-                bottom_max_w: 0.54,
+                bottom_h: 0.80,
+                bottom_max_w: 0.40,
                 opacity: 1.0,
                 dark_fade: 0.0,
             },
@@ -705,6 +706,12 @@ mod tests {
             assert!(p.bottom_visible, "{scenario:?} should show bottom");
             assert_eq!(p.opacity, 1.0, "{scenario:?} split should be solid");
             assert_eq!(p.dark_fade, 0.0, "{scenario:?} split should not dark-fade");
+            assert!(
+                p.top[2] > p.bottom_max_w,
+                "{scenario:?} in Dynamic Split must keep main (top) screen larger than bottom: top_w={}, bottom_max_w={}",
+                p.top[2],
+                p.bottom_max_w
+            );
             let top_right = p.top[0] + p.top[2];
             let bottom_left_min = 1.0 - 0.012 - p.bottom_max_w;
             assert!(
