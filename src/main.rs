@@ -7,6 +7,7 @@ use std::os::raw::c_char;
 use std::ptr::addr_of;
 
 mod alignment;
+mod single_screen;
 
 extern "C" {
     static recomp_abi: u32;
@@ -67,5 +68,5 @@ fn main() {
             recomp_module_count,
         )
     };
-    zakuro::run_with(Some(code), Some(Box::new(alignment::Alignment::default())));
+    zakuro::run_with(Some(code), Some(Box::new(single_screen::CombinedOverlay::default())));
 }

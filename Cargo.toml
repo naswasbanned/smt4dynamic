@@ -12,3 +12,8 @@ zakuro = { git = "https://github.com/fearkov/zakuro" }
 
 # a project of its own, whatever directory it sits in
 [workspace]
+exclude = ["vendor/zakuro"]
+
+[patch."https://github.com/fearkov/zakuro"]
+zakuro = { path = "vendor/zakuro/crates/zakuro" }
+zakuro-gpu = { path = "vendor/zakuro/crates/zakuro-gpu" }

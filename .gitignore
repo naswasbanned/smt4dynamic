@@ -5,11 +5,13 @@ code/
 *.3ds
 *.3dsx
 *.cci
+*.cia
 *.cxi
 *.7z
 
 # build artifacts
 /target
+/vendor/zakuro/target
 
 # local scratch
 *.log

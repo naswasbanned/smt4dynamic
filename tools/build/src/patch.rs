@@ -175,6 +175,9 @@ fn rebuild(root: &Path, code: &Path, files: Vec<PathBuf>, cc: &str, ar: &str) {
         let obj = code.join(format!("{}.o", path.file_stem().unwrap().to_string_lossy()));
         println!("compiling {}", path.file_name().unwrap().to_string_lossy());
         let mut args: Vec<std::ffi::OsString> = CFLAGS.iter().map(Into::into).collect();
+        if cfg!(unix) {
+            args.push("-fPIC".into());
+        }
         args.extend(["-I".into(), code.into(), "-c".into(), path.into(), "-o".into(), obj.clone().into()]);
         run(cc, &args, root);
         objects.push(obj);

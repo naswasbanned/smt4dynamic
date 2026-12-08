@@ -2,308 +2,273 @@
   <img src="https://github.com/user-attachments/assets/4ae70845-a934-4430-9e5b-c35545c04156" alt="Shin Megami Tensei IV" width="117" height="108">
 </p>
 
-# Shin Megami Tensei IV for PC (smt4-recomp)
+# Shin Megami Tensei IV for PC (smt4-recomp Fork)
 
-**English** | [Português (Brasil)](README.pt-BR.md)
+A native PC build (Linux & Windows) of *Shin Megami Tensei IV* (3DS, USA) powered by static recompilation.
 
-A native Windows build of *Shin Megami Tensei IV* (3DS, USA), made by static
-recompilation: [3dsrecomp](https://github.com/fearkov/3dsrecomp) translates
-the game's ARM code into C ahead of time, and that C is compiled into a
-program of its own, with [Zakuro](https://github.com/fearkov/zakuro) as the
-runtime for everything else (kernel, services, GPU, sound). The game's code
-runs natively, not through an emulator's interpreter or JIT.
+This repository is a **fork of [`Invictus-potens/smt4-recomp`](https://github.com/Invictus-potens/smt4-recomp)**, built on top of [`fearkov/3dsrecomp`](https://github.com/fearkov/3dsrecomp) and a locally vendored, enhanced [`fearkov/zakuro`](https://github.com/fearkov/zakuro) runtime (`vendor/zakuro`).
 
-On top of that, this project adds widescreen, multipliers for Macca, EXP and
-App Points, frame rate options and cheats, all switched from the in-game
-cheat menu.
+> **No game files or recompiled game code are included, and there is no prebuilt download.**
+> You build the game locally from your own decrypted dump of *Shin Megami Tensei IV* (USA).
+> What the build generates (`code/` and the final `smt4` binary) contains recompiled game code — **do not share or redistribute it.**
+> This project is not affiliated with Atlus, SEGA, or Nintendo.
 
-> **Beta.** Played from a new game for more than 15 hours with no crash.
-> The rest of the game hasn't been played on it yet: please report what you
-> find in [Issues](../../issues).
->
-> I work on this project on weekends, around my job and college, so replies
-> and fixes can take a few days.
-
-> **No game files or game code are included, and there is no download.** You
-> build it yourself from your own dump of the game. What the build makes
-> (`code/` and the program) holds the game's code: don't share it.
-> This project is not affiliated with Atlus, SEGA or Nintendo.
+---
 
 ## Contents
 
-- [Features](#features)
+- [What This Fork Adds](#what-this-fork-adds)
+- [Upstream Features](#upstream-features)
 - [Requirements](#requirements)
-- [Building](#building)
-- [Playing](#playing)
-- [Cheats and enhancements](#cheats-and-enhancements)
-- [Controls](#controls)
-- [Mods and texture packs](#mods-and-texture-packs)
-- [Extracting assets](#extracting-assets)
+- [Installation & Building (Linux)](#installation--building-linux)
+- [Installation & Building (Windows)](#installation--building-windows)
+- [Running & Recommended Setup](#running--recommended-setup)
+- [Controls & Hotkeys](#controls--hotkeys)
+- [Cheats & Enhancements](#cheats--enhancements)
+- [Mods & Texture Packs](#mods--texture-packs)
+- [Extracting Assets](#extracting-assets)
 - [Troubleshooting](#troubleshooting)
-- [How it works](#how-it-works)
 - [Credits](#credits)
 - [License](#license)
 
-## Features
+---
 
-- **Native code**: the game's ARM code recompiled to C and compiled for the
-  PC (95% of it found ahead of time; anything left runs in Zakuro's
-  interpreter).
-- **Widescreen** 16:9 and 21:9: the game draws a wider 3D scene (more view
-  at the sides, same height), not a stretched picture.
-- **Multipliers** x2, x3 and x5 for Macca, hero EXP, demon EXP and App
-  Points, each picked from the cheat menu while playing.
-- **Easy Recruit**: demon negotiations always go your way, from the cheat
-  menu.
-- **Alignment shown**: the hidden Law/Chaos alignment in a corner, and a
-  notice each time a choice changes it.
-- **60 FPS** (the game runs twice as fast with it) and **30 FPS** to go back.
-- Community cheats: max Macca, App Points, items, hero EXP, HP/MP and stats.
-- Everything Zakuro has: Vulkan or OpenGL, screen layouts, scaling and
-  filters, save states, controllers, 3D.
+## What This Fork Adds
+
+On top of everything in [`Invictus-potens/smt4-recomp`](https://github.com/Invictus-potens/smt4-recomp), this fork introduces:
+
+1. **Authoritative RAM-Driven Auto Screen Layouts (2 Modes, Toggle Live with `F6` / `F9`)**
+   Reads SMT IV's official `AsdSequence` singleton (`0x004E3F54`) and `MessageManager` (`0x0043E188`), plus zero-cost PICA200 bottom-screen draw tracking, to transition layouts smoothly in real time:
+   - **`Auto (RAM): Dynamic Split`** *(Non-Overlay)* — Keeps the top screen **100% fullscreen** during boot, ATLUS logo, intro FMV, cutscenes, and plain dialogue; smoothly shrinks the top screen left and brings in a crisp, solid, non-overlapping bottom screen on the right whenever needed (Explore 65%/31%, Battle 55%/41%, Dialog Choices 61%/35%, Menus 42%/54%).
+   - **`Auto (RAM): Overlay`** — Fullscreen top screen with smart translucent Picture-in-Picture placement per scene (Explore right-center, Battle bottom-left, Dialog Choices upper-right, Menu side-by-side) and shader-level Pure-Black Auto-Hide.
+   - **Conversation Auto-Focus** — Plain dialog boxes automatically hide the second screen so you focus on dialogue; dialog choices automatically pop up/split cleanly without covering text.
+   - **`F10` Quick Hide** — Temporarily hides/restores the second screen in either mode.
+
+2. **True 60 FPS & 120 FPS at Exact 1.0x Game Speed (`F4`)**
+   - **`30 FPS (Native)`** — Original console frame pacing.
+   - **`60 FPS (3D Interp)`** — True 60 FPS via Zakuro's 3D vertex-shader twin interpolation at **100% normal speed** (no 2x-speed glitch).
+   - **`120 FPS (3D Interp + 120Hz)`** — Dual-clock scheduler decoupling 59.83 Hz console emulation from 119.65 Hz Vulkan `MAILBOX` presentation + GPU sub-frame blending (`t=0.25 / 0.50 / 0.75 / 1.00`), immune to Wayland 60 Hz `RedrawRequested` throttling and audio underruns.
+   - **Automatic Conflict Guard** — Automatically disables the built-in 2x-speed `"60 FPS"` cheat enhancement while `60 FPS` or `120 FPS` mode is active, and displays live presented FPS + emulation speed (`%`) in the HUD and title bar.
+
+3. **Native Linux PIE Build Support**
+   - Fixes x86_64 PIE relocation errors on Linux (`-fPIC` in `tools/build/src/patch.rs`), tested natively on Linux (Wayland + Vulkan RADV).
+
+---
+
+## Upstream Features
+
+All features from [`Invictus-potens/smt4-recomp`](https://github.com/Invictus-potens/smt4-recomp) are preserved:
+
+- **Static Recompilation**: ARM11 game code translated ahead of time to C and compiled natively (95%+ native; fallback handled by Zakuro).
+- **True Widescreen (16:9 & 21:9)**: Renders a wider 3D camera frustum rather than stretching.
+- **In-Game Multipliers**: x2 / x3 / x5 for Macca, Hero EXP, Demon EXP, and App Points.
+- **Easy Recruit**: Guaranteed favorable demon negotiation outcomes.
+- **Hidden Alignment Tracker**: Corner Law/Chaos readout and live alignment-shift notices.
+- **Community Cheats, Texture Packs, LayeredFS Mods, Save States, Controller Support**.
+
+---
 
 ## Requirements
 
-- Windows 10 or 11, 64-bit. Linux should work too, but hasn't been tried.
-- A graphics card with Vulkan (or OpenGL 3.3).
-- **Your own decrypted dump** of *Shin Megami Tensei IV* (USA), title ID
-  `00040000000E5C00`, as `.3ds` or `.cci`.
-- Japanese voices: patch the dump with the undub patch and pick the patched
-  ROM; it builds and plays the same
-  ([#7](https://github.com/Invictus-potens/smt4-recomp/issues/7)).
-- About 10 GB of free disk space and 8 GB of RAM for the build.
-- To build:
-  - [Rust](https://rustup.rs) with the GNU toolchain:
-    `rustup default stable-x86_64-pc-windows-gnu`
-  - MinGW-w64 GCC, 64-bit: `winget install BrechtSanders.WinLibs.POSIX.UCRT`
-  - [git](https://git-scm.com)
+- **OS**: Linux (64-bit, Wayland or X11) or Windows 10/11 (64-bit).
+- **GPU**: Vulkan-capable GPU (strongly recommended for 60/120 FPS 3D interpolation and direct GPU presentation; OpenGL 3.3 fallback supported).
+- **Game Dump**: Your own **decrypted** dump of *Shin Megami Tensei IV* (USA), Title ID `00040000000E5C00`, as `.3ds` or `.cci`.
+  - *Japanese voices (Undub)*: Patch your decrypted dump with an undub patch first and build against the patched `.3ds`.
+- **Disk & RAM**: ~10 GB free disk space and at least 8 GB RAM for compiling the recompiled C library.
+- **Tools**: Git, a 64-bit C compiler (`gcc` / `clang`), and [Rust](https://rustup.rs) (`cargo`).
 
-## Building
+---
 
-### With the launcher
+## Installation & Building (Linux)
 
-`launcher/` is a small program that does it all from a window: choose the
-folder with your game (it finds the ROM in it), see which tools are missing
-and install them with winget, download or update this project, build the game
-with a progress bar, and play.
+### 1. Install system dependencies
 
-```
-cd launcher
-cargo build --release
-target\release\smt4-launcher.exe
+**Fedora / Nobara:**
+```bash
+sudo dnf install git gcc gcc-c++ make cmake pkg-config \
+  wayland-devel libxkbcommon-devel libX11-devel libXi-devel \
+  alsa-lib-devel vulkan-loader-devel glslang
 ```
 
-It holds no game code, so it can be shared.
-
-### From the command line
-
+**Ubuntu / Debian / Pop!_OS:**
+```bash
+sudo apt update
+sudo apt install git build-essential cmake pkg-config \
+  libwayland-dev libxkbcommon-dev libx11-dev libxi-dev \
+  libasound2-dev libvulkan-dev glslang-tools
 ```
-git clone https://github.com/Invictus-potens/smt4-recomp
+
+**Arch / CachyOS / SteamOS:**
+```bash
+sudo pacman -S git base-devel cmake pkgconf \
+  wayland libxkbcommon libx11 libxi alsa-lib vulkan-icd-loader glslang
+```
+
+### 2. Install Rust
+```bash
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+source "$HOME/.cargo/env"
+```
+
+### 3. Clone this repository
+```bash
+git clone https://github.com/naswasbanned/smt4dynamic.git smt4-recomp
+cd smt4-recomp
+```
+
+### 4. Build the game from your decrypted ROM
+Place or point to your decrypted USA `.3ds` / `.cci` dump and run:
+```bash
+cargo build-game "/path/to/Shin Megami Tensei IV (USA).3ds"
+```
+
+What `cargo build-game` does automatically:
+1. Checks your toolchain and validates the ROM is a decrypted USA dump (`00040000000E5C00`).
+2. Fetches & builds the pinned version of `3dsrecomp`.
+3. Recompiles the game's ARM11 code into `code/`, applies this project's C overrides/patches (with `-fPIC` on Linux), and archives `code/librecomp.a`.
+4. Compiles the native release binary at `target/release/smt4` using the vendored `vendor/zakuro` runtime.
+5. Installs the game's cheat file into `~/.local/share/zakuro/cheats/00040000000E5C00.txt`.
+
+> The first full build takes **15–25 minutes** depending on CPU cores (add `--low-priority` if you want to keep using your PC comfortably during compilation). Subsequent Rust/layout/runtime rebuilds only require `cargo build --release` (~10–30 seconds).
+
+---
+
+## Installation & Building (Windows)
+
+### 1. Install prerequisites
+- [Git](https://git-scm.com)
+- MinGW-w64 64-bit GCC:
+  ```powershell
+  winget install BrechtSanders.WinLibs.POSIX.UCRT
+  ```
+- [Rust](https://rustup.rs) configured with the **GNU** toolchain:
+  ```powershell
+  rustup default stable-x86_64-pc-windows-gnu
+  ```
+
+### 2. Clone & build
+```powershell
+git clone https://github.com/naswasbanned/smt4dynamic.git smt4-recomp
 cd smt4-recomp
 cargo build-game "C:\path\to\Shin Megami Tensei IV (USA).3ds"
 ```
 
-`cargo build-game` (the builder in `tools/build`) checks your tools and ROM, fetches and builds 3dsrecomp at the
-version this project was tested with, recompiles the game's code with this
-project's changes, builds the program and copies the cheats to Zakuro's
-cheats folder (adding the missing ones to a cheats file already there,
-without touching the rest). The recompilation takes **20 minutes or more**; add
-`--low-priority` to keep using the PC meanwhile. Running it again later only
-redoes what changed. `cargo build-game --help` lists the options.
+When finished, the executable is at `target\release\smt4.exe`.
+*(Optional: a GUI launcher also exists in `launcher/` — `cd launcher && cargo build --release`.)*
 
-When it's done, the program is `target\release\smt4.exe`.
+---
 
-### Building on Linux
+## Running & Recommended Setup
 
-The launcher is a Windows program: under Wine it can't install the tools
-(there's no winget) and the game can't be built there, so it says so and
-points here. Build on Linux itself instead:
+Keep your decrypted ROM file at the path you pass on the command line (the binary reads game assets/RomFS from it while running native recompiled code).
 
-```
-sudo apt install git build-essential   # or your distribution's equivalent
-curl https://sh.rustup.rs -sSf | sh    # Rust
-git clone https://github.com/Invictus-potens/smt4-recomp
-cd smt4-recomp
-cargo build-game "/path/to/Shin Megami Tensei IV (USA).3ds"
+**Linux:**
+```bash
 ./target/release/smt4 "/path/to/Shin Megami Tensei IV (USA).3ds"
 ```
 
-A player has built and played it this way on Linux
-([#6](https://github.com/Invictus-potens/smt4-recomp/issues/6)); please
-[report](https://github.com/Invictus-potens/smt4-recomp/issues) any trouble. Another way that's known to work: build on a Windows PC and copy the
-project folder over; the Windows build runs fine under Wine.
-
-## Playing
-
-```
-target\release\smt4.exe "C:\path\to\Shin Megami Tensei IV (USA).3ds"
+**Windows:**
+```powershell
+.\target\release\smt4.exe "C:\path\to\Shin Megami Tensei IV (USA).3ds"
 ```
 
-It reads the game's files and everything but the code from your dump, so
-keep the ROM where it is. Saves, save states and settings go in Zakuro's
-folder, `%APPDATA%\zakuro`.
+**Optional debug flags:**
+- `SMT4_AUDIT=1` — Shows live RAM sequence ID, message/choice flags, bottom-screen draw count, and active layout state in the corner + stderr.
+- `RUST_LOG="zakuro::fps=debug,zakuro=info,cranelift_jit=warn"` — Logs exact emulated vs presented FPS every 500 ms.
 
-Recommended setup (Escape opens the menu):
+### Recommended In-Game Settings (`Esc` → Settings / Cheats)
+1. **Settings → Graphics → Presented with**: `Vulkan` + **Draw the 3D on the GPU** enabled.
+2. **Settings → Graphics → Target FPS**: `60 FPS (3D Interp)` (or `120 FPS (3D Interp + 120Hz)` on 120Hz+ monitors / for lower latency) — cycle anytime with **`F4`**.
+3. **Settings → Graphics → Screens**: Pick **`Auto (RAM): Dynamic Split`** or **`Auto (RAM): Overlay`** — toggle anytime with **`F6` / `F9`**.
+4. **Widescreen**: Set **Top screen shape** to `16:9` (or `21:9`) AND enable the matching **Widescreen 16:9 / 21:9** cheat in `Esc → Cheats` (takes effect on the next scene transition).
+5. **Do NOT enable the legacy `"60 FPS"` Enhancement** in `Cheats` — that code speeds up game logic to 2x. Use **`Target FPS` (`F4`)** instead for smooth 60/120 FPS at true 1.0x speed.
 
-1. **Settings**, Layout: **Top screen only**. F10 switches to the bottom
-   screen and back, for the map and menus.
-2. **Settings**, Top screen shape: **16:9** (or 21:9 on an ultrawide).
-3. **Cheats**: turn on **Widescreen 16:9** (the same shape), then go to
-   another area so the game sets its camera again.
+Saves, save states, cheats, and settings live in:
+- **Linux**: `~/.local/share/zakuro` and `~/.config/zakuro/settings.toml`
+- **Windows**: `%APPDATA%\zakuro`
 
-## Cheats and enhancements
+---
 
-Escape, then **Cheats**. The ones marked *smt4-recomp* only work in this
-build; *Enhancements* are built into Zakuro, at the top of the window; the
-others are standard Action Replay codes.
+## Controls & Hotkeys
 
-| Cheat | What it does |
-|---|---|
-| Widescreen 16:9 / 21:9 *(smt4-recomp)* | Wider 3D scene. Needs Top screen shape set to the same, and shows at the next area change. |
-| Macca x2 / x3 / x5 *(smt4-recomp)* | Multiplies Macca from battles, shops and rewards. Shops show the normal price; the money you get is multiplied. |
-| Hero EXP x2 / x3 / x5 *(smt4-recomp)* | Multiplies the hero's EXP from battles. |
-| Demon EXP x2 / x3 / x5 *(smt4-recomp)* | Multiplies the EXP demons get (party and stock). |
-| App Points x2 / x3 / x5 *(smt4-recomp)* | Multiplies App Points. |
-| Show Alignment *(smt4-recomp)* | The hero's Law/Chaos alignment in the bottom right corner: +9 and up is Law, -9 and down is Chaos, Neutral between, as the endings count it. |
-| Alignment Notices *(smt4-recomp)* | A notice each time a choice changes the alignment, by how much and toward which side. |
-| Easy Recruit *(smt4-recomp)* | Every negotiation goes your way: answers work, refusing or not having what it asks still works, and the demon doesn't run off or cheat you. It still asks for things. |
-| 60 FPS *(Enhancements)* | The game logic is tied to the frame rate, so everything runs **twice as fast**. Turning it off does **not** bring the normal speed back: use 30 FPS for that. |
-| 30 FPS *(Enhancements)* | The game's default; undoes 60 FPS. |
-| Max Macca, 9999 App points, All items, Hero Max Exp, Hero HP/MP, Hero Stats | Community codes. |
+All buttons are remappable in `Esc → Settings`; gamepads work out of the box.
 
-Turn on only one of each multiplier. Turning a multiplier or widescreen
-cheat off goes back to normal on its own.
-
-How they work: [MULTIPLIERS.md](docs/MULTIPLIERS.md),
-[WIDESCREEN.md](docs/WIDESCREEN.md), [RECRUIT.md](docs/RECRUIT.md),
-[ALIGNMENT.md](docs/ALIGNMENT.md).
-
-## Controls
-
-Keyboard defaults, all changeable in Settings. Controllers work too.
-
-| 3DS | Key | | Zakuro | Key |
+| 3DS Input | Default Key | | Emulator / Fork Feature | Key |
 |---|---|---|---|---|
-| A / B | X / Z | | Menu | Escape |
-| X / Y | S / A | | Pause | F1 |
-| L / R | Q / W | | Save / load state | F5 / F8 |
-| ZL / ZR | 1 / 2 | | Next layout | F9 |
-| Start / Select | Enter / Backspace | | Top / bottom screen | F10 |
-| D-pad | Arrow keys | | Full screen | F11 |
-| Circle Pad | I J K L | | Fast forward | hold Tab |
-| C-Stick | T F G H | | Touch screen | mouse |
+| A / B | `X` / `Z` | | Open Menu | `Escape` |
+| X / Y | `S` / `A` | | Pause | `F1` |
+| L / R | `Q` / `W` | | **Cycle Target FPS (30 / 60 / 120)** | **`F4`** |
+| ZL / ZR | `1` / `2` | | Save / Load State | `F5` / `F8` |
+| Start / Select | `Enter` / `Backspace` | | **Toggle Auto Overlay ↔ Dynamic Split** | **`F6` / `F9`** |
+| D-Pad | Arrow keys | | **Temporarily Hide / Restore 2nd Screen** | **`F10`** |
+| Circle Pad | `I` `J` `K` `L` | | Fullscreen | `F11` |
+| C-Stick | `T` `F` `G` `H` | | Fast Forward | Hold `Tab` |
+| Touch Screen | Left Mouse Click | | Tilt Console | Right Mouse Drag |
 
-## Mods and texture packs
+---
 
-Mods go in `%APPDATA%\zakuro\mods\00040000000E5C00\` (paste that into the
-Explorer address bar). The launcher makes its two folders the first time you
-press **Play**:
+## Cheats & Enhancements
 
-- **`textures\`**: texture packs, as made for Citra and Azahar (the PNGs
-  named `tex1_..._mip0.png`). Put the pack's pictures, or its folders, in
-  here.
-- **`romfs\`**: mods that replace the game's files, as made for Luma's
-  LayeredFS. Copy the contents of the mod's `romfs` folder in here, so its
-  folders (`battle`, `tex`, ...) sit straight inside `romfs\`.
+Open `Esc → Cheats` in-game:
 
-Restart the game after adding one. A mod that changes the game's code
-(`code.bin`, `code.ips`, `exefs`) doesn't work, because the code is
-recompiled from your own dump. Making your own pictures, and what to do when
-an image doesn't change: [MODDING.md](docs/MODDING.md).
+| Cheat | Description |
+|---|---|
+| Widescreen 16:9 / 21:9 *(smt4-recomp)* | Wider 3D camera frustum. Match with *Top screen shape* in Settings. |
+| Macca / Hero EXP / Demon EXP / App Points x2, x3, x5 *(smt4-recomp)* | Enable only one multiplier per category. |
+| Show Alignment / Alignment Notices *(smt4-recomp)* | Displays hidden Law/Chaos score (+9 Law, -9 Chaos) and choice shift notifications. |
+| Easy Recruit *(smt4-recomp)* | Guarantees favorable demon negotiations. |
+| Community Cheats | Max Macca, 9999 App Points, All Items, Hero Max EXP, HP/MP, Stats. |
 
-## Extracting assets
+Technical docs: [MULTIPLIERS.md](docs/MULTIPLIERS.md), [WIDESCREEN.md](docs/WIDESCREEN.md), [RECRUIT.md](docs/RECRUIT.md), [ALIGNMENT.md](docs/ALIGNMENT.md).
 
-`tools/extract` pulls the game's files out of your ROM and converts them:
-textures to PNG, models to plain CGFX (for SPICA, Ohana3DS or Noesis), text
-to UTF-8, music, sounds and voices to WAV, cutscenes to MP4.
+---
 
-```
-cd tools\extract
+## Mods & Texture Packs
+
+Place mods in the game's mods folder (`~/.local/share/zakuro/mods/00040000000E5C00/` on Linux, `%APPDATA%\zakuro\mods\00040000000E5C00\` on Windows):
+
+- **`textures/`**: Citra/Azahar-compatible PNG texture packs (`tex1_..._mip0.png`).
+- **`romfs/`**: Luma3DS LayeredFS file replacements.
+
+Code mods (`code.bin`, `code.ips`, `exefs`) are not supported because the game's code is statically recompiled. See [MODDING.md](docs/MODDING.md) and [UPSCALE.md](docs/UPSCALE.md).
+
+---
+
+## Extracting Assets
+
+`tools/extract` extracts textures (PNG), models (CGFX), text (UTF-8), audio (WAV), and cutscenes (MP4) from your own dump:
+
+```bash
+cd tools/extract
 cargo build --release
-target\release\smt4-extract "C:\path\to\Shin Megami Tensei IV (USA).3ds" C:\smt4-assets
+./target/release/smt4-extract "/path/to/Shin Megami Tensei IV (USA).3ds" ./smt4-assets
 ```
 
-The formats, what's converted and what isn't: [ASSETS.md](docs/ASSETS.md).
-Like the build, what it writes is the game's: don't share it.
+See [ASSETS.md](docs/ASSETS.md). Do not share extracted assets.
 
-To replace an image of the game with your own (a portrait, an icon, a
-background), at the same resolution or higher:
-
-```
-cargo fit-texture <assets>\textures\tex\stex\stbustup\st_bu_pc001.png my_picture.png
-```
-
-It fits your picture where the original's character is and installs it as a
-texture pack; restart the game to see it. Step by step, and what to do when
-an image doesn't change: [MODDING.md](docs/MODDING.md). Upscaling the
-portraits with AI: [UPSCALE.md](docs/UPSCALE.md).
+---
 
 ## Troubleshooting
 
-- **"no 64-bit gcc found"**: only an old 32-bit MinGW is installed (one that
-  comes first on PATH is skipped on its own). Install MinGW-w64, for example
-  `winget install BrechtSanders.WinLibs.POSIX.UCRT`, or set `CC` and `AR` to
-  the full paths of a 64-bit `gcc.exe` and `ar.exe`.
-- **`.drectve ... unrecognized` warnings, then a link error**: the gcc that
-  comes with Strawberry Perl has a linker too old for current Rust. The build
-  skips it on its own when another 64-bit gcc is installed; install one with
-  `winget install BrechtSanders.WinLibs.POSIX.UCRT`.
-- **``linking with `x86_64-w64-mingw32-gcc` failed`` while compiling
-  `smt4-build`**: Rust links the builder itself with the first
-  `x86_64-w64-mingw32-gcc` on PATH, before the builder can pick a better one,
-  and that's usually Strawberry Perl's or an old MinGW. Install WinLibs as
-  above and either move its `bin` folder above the old one in PATH, or set
-  `CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER` to the full path of its
-  `gcc.exe` before `cargo build-game`. The launcher does this on its own.
-- **"git not found"** (or another tool) although it's installed: a folder in
-  your PATH may end with a stray `"`, which hides every folder after it from
-  Rust. The builder and launcher work around it; to fix it for good, remove
-  the `"` in Start → *Edit the system environment variables* → `Path`.
-- **"Rust uses the MSVC toolchain"**, or errors about `link.exe`: run
-  `rustup default stable-x86_64-pc-windows-gnu`.
-- **"... but it is encrypted: it isn't a decrypted dump"** (or "the ExeFS
-  has no .code"): the game's code can't be read from that file. Dump your own
-  cartridge with GodMode9 and decrypt it there, then build with that file.
-- **"is title ..., this project is for Shin Megami Tensei IV (USA)"**: only
-  the USA release is supported; the code differs between regions.
-- **The game runs twice as fast**: 60 FPS was on at some point. Turn on
-  **30 FPS** (Enhancements), then save a state again.
-- **The picture is squeezed or stretched**: the Widescreen cheat and the Top
-  screen shape setting have to match, or both be off.
+- **"... but it is encrypted: it isn't a decrypted dump"**: Dump and decrypt your own USA cartridge with GodMode9 first.
+- **"is title ..., this project is for Shin Megami Tensei IV (USA)"**: Only the USA release (`00040000000E5C00`) is supported.
+- **Game runs at 2x speed**: The legacy `"60 FPS"` cheat enhancement was previously enabled (or baked into an old save state). Ensure `Target FPS` (`F4`) is set to `60 FPS` or `120 FPS` (which disables the conflicting cheat) and load an in-game save or reset once.
+- **120 FPS counter on a 60 Hz display**: `120 FPS` mode renders and presents at ~120 FPS via Vulkan `MAILBOX` (reducing input latency on 60 Hz screens and outputting full 120 Hz on 120Hz/144Hz+ displays). During heavy CPU-decoded Mobiclip FMVs, extra sub-frames drop gracefully while keeping game speed at 100% and audio glitch-free.
+- **Squeezed/stretched image**: Make sure *Top screen shape* in Settings matches the *Widescreen* cheat (both `16:9`, both `21:9`, or both off).
+- **Windows GCC / linker issues**: Install WinLibs (`winget install BrechtSanders.WinLibs.POSIX.UCRT`) and use `rustup default stable-x86_64-pc-windows-gnu` (not MSVC or Strawberry Perl's older GCC).
 
-## How it works
-
-| Part | Where | What it does |
-|---|---|---|
-| Launcher | `launcher/` | A window around `tools/build`: finds the ROM, checks the tools, builds, plays |
-| Builder | `tools/build` (`cargo build-game`) | Runs every step below, from your ROM to the program |
-| Recompiler | [3dsrecomp](https://github.com/fearkov/3dsrecomp) | Finds the game's functions and writes them as C, into `code/` (not in this repo) |
-| Overrides | `overrides/` | Functions written by hand that replace generated ones: the Macca and App Points multipliers, widescreen |
-| Patches | `tools/build/src/patch.rs` | Changes the generated C where an override can't reach (hero and demon EXP, the projection) |
-| Program | `Cargo.toml`, `build.rs`, `src/main.rs` | Links the compiled code with Zakuro |
-| Runtime | [Zakuro](https://github.com/fearkov/zakuro) | 3DS kernel, services, GPU and sound |
-| Image mods | `tools/fit-texture` (`cargo fit-texture`) | Makes and installs a texture pack picture, see [MODDING.md](docs/MODDING.md) |
-| Asset extractor | `tools/extract/` | Pulls the game's files out of the ROM and converts them, see [ASSETS.md](docs/ASSETS.md) |
-| Cheats | `cheats/00040000000E5C00.txt` | Codes for Zakuro's cheat menu; the *smt4-recomp* ones write a control byte the overrides read |
-
-This is static recompilation, not a decompilation: there is no readable
-source code of the game here or anywhere in the build. Set `SMT4_HOOK_LOG`
-to a file path to have every multiplied gain written to it.
-
-More: [progress and known issues](docs/PROGRESS.md),
-[enhancements and roadmap](docs/ENHANCEMENTS.md).
+---
 
 ## Credits
 
-- **fearkov**: [3dsrecomp](https://github.com/fearkov/3dsrecomp) and
-  [Zakuro](https://github.com/fearkov/zakuro), which do the heavy lifting.
-- **lucky**: the 60 FPS and 30 FPS codes, from
-  [Reshiban/60FPS-AR-CHEATS-3DS](https://github.com/Reshiban/60FPS-AR-CHEATS-3DS).
-- **JourneyOver** and the codes' original authors: the community cheats,
-  from [JourneyOver/CTRPF-AR-CHEAT-CODES](https://github.com/JourneyOver/CTRPF-AR-CHEAT-CODES).
-- *Shin Megami Tensei IV* is by Atlus.
+- **[Invictus-potens](https://github.com/Invictus-potens/smt4-recomp)** — Original author of `smt4-recomp` (static recompilation workflow, widescreen/multiplier/recruit/alignment patches, asset extractor, and documentation) that this fork is based on.
+- **[fearkov](https://github.com/fearkov)** — Author of [3dsrecomp](https://github.com/fearkov/3dsrecomp) and [Zakuro](https://github.com/fearkov/zakuro), which power the static recompiler and 3DS runtime.
+- **lucky** — Original 60 FPS / 30 FPS AR codes from [Reshiban/60FPS-AR-CHEATS-3DS](https://github.com/Reshiban/60FPS-AR-CHEATS-3DS).
+- **JourneyOver** & original code authors — Community cheats from [JourneyOver/CTRPF-AR-CHEAT-CODES](https://github.com/JourneyOver/CTRPF-AR-CHEAT-CODES).
+- **Atlus** — Creators of *Shin Megami Tensei IV*.
+
+---
 
 ## License
 
-[MIT](LICENSE), for the files in this repository only. It doesn't cover the
-game or anything built from it.
+[MIT](LICENSE) — applies solely to the original code and patches in this repository. It does not cover *Shin Megami Tensei IV* or any assets/recompiled output derived from it.
