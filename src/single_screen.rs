@@ -31,6 +31,11 @@ const WIN_HIDDEN_OFF: u32 = 0x83;
 /// Snappy exponential smoothing (~55ms glide at 60 Hz).
 const LERP_SPEED: f32 = 0.45;
 
+/// Minimum bottom-screen PICA200 draw count during a Cutscene (`2dEvent`/`EventView`)
+/// to recognize an embedded interactive bottom-screen UI such as New Game's Name Entry
+/// keyboard (`~27 draws`), while ignoring blank/fade cutscenes (`0..2 draws`).
+const CUTSCENE_UI_DRAWS: u32 = 6;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Scenario {
     Boot,
@@ -334,8 +339,9 @@ fn read_sequence(memory: &mut Memory) -> (i32, i32) {
     (cur, next)
 }
 
-/// Maps the official SMT IV `AsdSequence` ID + `MessageManager` flags to a single-screen Scenario.
-pub fn classify(seq: i32, msg: MsgState) -> Scenario {
+/// Maps the official SMT IV `AsdSequence` ID + `MessageManager` flags + bottom-screen
+/// draw activity to a single-screen Scenario.
+pub fn classify(seq: i32, msg: MsgState, bottom_draws: u32, cutscene_ui_active: bool) -> Scenario {
     // Note: seq == 0 is also `.bss` zero before BootInit runs, so treat it as Boot.
     let base = match seq {
         1 => Scenario::Title,
@@ -350,11 +356,26 @@ pub fn classify(seq: i32, msg: MsgState) -> Scenario {
         return Scenario::Menu;
     }
 
-    // Outside dual-panel menus, dialog choices show the choice screen,
-    // and plain dialog boxes hide the second screen for full conversation focus.
+    // While the Title menu is actively drawn on the bottom screen (New Game / Load Game),
+    // never let top-screen confirmation prompts (`MESS_U`) hide the bottom screen.
+    if base == Scenario::Title && bottom_draws > 0 {
+        return Scenario::Title;
+    }
+
+    // Dialog choice lists always open the Choice layout.
     if msg.choice_open {
         return Scenario::Choice;
     }
+
+    // Embedded interactive UI inside an Event/Cutscene (e.g. New Game's Name Entry keyboard
+    // runs inside `seq=4 EventView` with ~27 bottom draws): show the solid Menu split so the
+    // player can see and use the bottom screen even when a top prompt box is open.
+    if base == Scenario::Cutscene && cutscene_ui_active {
+        return Scenario::Menu;
+    }
+
+    // Outside dual-panel menus & interactive event UIs, plain dialog boxes hide the second
+    // screen for full conversation focus.
     if msg.dialog_open {
         return Scenario::Conversation;
     }
@@ -379,6 +400,12 @@ pub struct SingleScreen {
     state: Scenario,
     /// True once boot has progressed past initial BootInit/SaveLoad check into Title or gameplay.
     boot_finished: bool,
+    /// Consecutive frames with interactive bottom-screen draws (`>= CUTSCENE_UI_DRAWS`) during a cutscene.
+    cutscene_ui_on_frames: u8,
+    /// Consecutive frames with blank bottom screen (`< CUTSCENE_UI_DRAWS`) during a cutscene.
+    cutscene_ui_off_frames: u8,
+    /// Debounced flag: true when a Cutscene (`2dEvent`/`EventView`) is showing interactive bottom UI.
+    cutscene_ui_active: bool,
     cur_top: [f32; 4],
     cur_bx: f32,
     cur_by: f32,
@@ -396,6 +423,9 @@ impl Default for SingleScreen {
         Self {
             state: Scenario::Boot,
             boot_finished: false,
+            cutscene_ui_on_frames: 0,
+            cutscene_ui_off_frames: 0,
+            cutscene_ui_active: false,
             cur_top: p.top,
             cur_bx: p.bottom_x,
             cur_by: p.bottom_y,
@@ -425,7 +455,32 @@ impl SingleScreen {
 
         let msg = read_msg_state(memory);
         let bottom_active = ctx.bottom_draws > 0;
-        let mut detected = classify(effective_seq, msg);
+
+        // Debounce embedded interactive bottom-screen UI during Cutscene sequences (`2dEvent`/`EventView`)
+        // so 1-frame stale framebuffers on scene entry never flicker, while Name Entry / interactive
+        // event screens open cleanly within ~50ms.
+        let in_cutscene_seq = matches!(effective_seq, 2 | 4 | 19);
+        if in_cutscene_seq {
+            if ctx.bottom_draws >= CUTSCENE_UI_DRAWS {
+                self.cutscene_ui_on_frames = self.cutscene_ui_on_frames.saturating_add(1);
+                self.cutscene_ui_off_frames = 0;
+                if self.cutscene_ui_on_frames >= 3 {
+                    self.cutscene_ui_active = true;
+                }
+            } else {
+                self.cutscene_ui_off_frames = self.cutscene_ui_off_frames.saturating_add(1);
+                self.cutscene_ui_on_frames = 0;
+                if self.cutscene_ui_off_frames >= 6 {
+                    self.cutscene_ui_active = false;
+                }
+            }
+        } else {
+            self.cutscene_ui_on_frames = 0;
+            self.cutscene_ui_off_frames = 0;
+            self.cutscene_ui_active = false;
+        }
+
+        let mut detected = classify(effective_seq, msg, ctx.bottom_draws, self.cutscene_ui_active);
 
         // During early boot, SMT IV runs seq=22 (SaveLoad) on a blank screen to check save data;
         // keep 100% fullscreen until bottom actually draws or boot completes.
@@ -581,36 +636,45 @@ mod tests {
         let dialog = MsgState { dialog_open: true, ..none };
         let choice = MsgState { dialog_open: true, choice_open: true, ..none };
 
-        assert_eq!(classify(-1, none), Scenario::Boot);
-        assert_eq!(classify(0, none), Scenario::Boot);       // uninitialized .bss before BootInit
-        assert_eq!(classify(24, none), Scenario::Boot);      // jyoucyu BootInit
-        assert_eq!(classify(1, none), Scenario::Title);      // titleMain (ATLUS logo / FMV / Title)
-        assert_eq!(classify(2, none), Scenario::Cutscene);   // 2dEvent
-        assert_eq!(classify(4, none), Scenario::Cutscene);   // EventView
-        assert_eq!(classify(19, none), Scenario::Cutscene);  // StaffRoll
-        assert_eq!(classify(5, none), Scenario::Battle);     // btlMain (NEVER misclassified as Menu!)
-        assert_eq!(classify(6, none), Scenario::Explore);    // mapMain (3D dungeon)
-        assert_eq!(classify(8, none), Scenario::Explore);    // lmapMain (Tokyo overworld)
-        assert_eq!(classify(3, none), Scenario::Menu);       // Camp
-        assert_eq!(classify(10, none), Scenario::Menu);      // Shop
-        assert_eq!(classify(11, none), Scenario::Menu);      // NameEntry
-        assert_eq!(classify(12, none), Scenario::Menu);      // Cathedral / Fusion
-        assert_eq!(classify(13, none), Scenario::Menu);      // Terminal
-        assert_eq!(classify(14, none), Scenario::Menu);      // MikadoMenu
-        assert_eq!(classify(16, none), Scenario::Menu);      // QuestCenter
-        assert_eq!(classify(22, none), Scenario::Menu);      // SaveLoad
+        assert_eq!(classify(-1, none, 0, false), Scenario::Boot);
+        assert_eq!(classify(0, none, 0, false), Scenario::Boot);       // uninitialized .bss before BootInit
+        assert_eq!(classify(24, none, 0, false), Scenario::Boot);      // jyoucyu BootInit
+        assert_eq!(classify(1, none, 0, false), Scenario::Title);      // titleMain (ATLUS logo / FMV / Title)
+        assert_eq!(classify(2, none, 0, false), Scenario::Cutscene);   // 2dEvent (blank bottom)
+        assert_eq!(classify(4, none, 0, false), Scenario::Cutscene);   // EventView (blank bottom)
+        assert_eq!(classify(19, none, 0, false), Scenario::Cutscene);  // StaffRoll
+        assert_eq!(classify(5, none, 20, false), Scenario::Battle);    // btlMain (NEVER misclassified as Menu!)
+        assert_eq!(classify(6, none, 20, false), Scenario::Explore);   // mapMain (3D dungeon)
+        assert_eq!(classify(8, none, 20, false), Scenario::Explore);   // lmapMain (Tokyo overworld)
+        assert_eq!(classify(3, none, 40, false), Scenario::Menu);      // Camp
+        assert_eq!(classify(10, none, 40, false), Scenario::Menu);     // Shop
+        assert_eq!(classify(11, none, 40, false), Scenario::Menu);     // NameEntry
+        assert_eq!(classify(12, none, 40, false), Scenario::Menu);     // Cathedral / Fusion
+        assert_eq!(classify(13, none, 40, false), Scenario::Menu);     // Terminal
+        assert_eq!(classify(14, none, 40, false), Scenario::Menu);     // MikadoMenu
+        assert_eq!(classify(16, none, 40, false), Scenario::Menu);     // QuestCenter
+        assert_eq!(classify(22, none, 24, false), Scenario::Menu);     // SaveLoad
 
-        // Dialog box without choices -> Conversation (hides 2nd screen) during gameplay & cutscenes
-        assert_eq!(classify(5, dialog), Scenario::Conversation);
-        assert_eq!(classify(6, dialog), Scenario::Conversation);
-        assert_eq!(classify(4, dialog), Scenario::Conversation);
+        // Title menu prompts keep Title active (never hidden as Conversation!)
+        assert_eq!(classify(1, dialog, 200, false), Scenario::Title);
+
+        // Embedded interactive UI inside Cutscene (e.g. New Game Name Entry inside seq=4 EventView)
+        // shows Menu layout even if a top-screen prompt box is open!
+        assert_eq!(classify(4, none, 27, true), Scenario::Menu);
+        assert_eq!(classify(4, dialog, 27, true), Scenario::Menu);
+        assert_eq!(classify(2, dialog, 27, true), Scenario::Menu);
+
+        // Dialog box without choices -> Conversation (hides 2nd screen) during gameplay & blank cutscenes
+        assert_eq!(classify(5, dialog, 20, false), Scenario::Conversation);
+        assert_eq!(classify(6, dialog, 20, false), Scenario::Conversation);
+        assert_eq!(classify(4, dialog, 0, false), Scenario::Conversation);
         // Full menus keep Menu layout stable even if confirmation dialog opens
-        assert_eq!(classify(10, dialog), Scenario::Menu);
+        assert_eq!(classify(10, dialog, 40, false), Scenario::Menu);
 
         // Choice box -> Choice popup / split during Battle, Explore, and Cutscene
-        assert_eq!(classify(5, choice), Scenario::Choice);
-        assert_eq!(classify(6, choice), Scenario::Choice);
-        assert_eq!(classify(4, choice), Scenario::Choice);
+        assert_eq!(classify(5, choice, 20, false), Scenario::Choice);
+        assert_eq!(classify(6, choice, 20, false), Scenario::Choice);
+        assert_eq!(classify(4, choice, 20, true), Scenario::Choice);
     }
 
     #[test]
